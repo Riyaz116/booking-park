@@ -9,7 +9,7 @@ const NAV=[['/','Главная'],['/attractions.html','Развлечения']
 async function init(){
   const user=await api('/api/auth/me').catch(()=>null);
   const p=location.pathname.replace(/index\.html$/,'');
-  $('#top').innerHTML=`<div class="wrap"><a class="logo" href="/">Сказочная Лагуна</a><nav>${NAV.map(([h,t])=>`<a href="${h}"${h===p?' aria-current="page"':''}>${t}</a>`).join('')}${user?`<span>${esc(user.name)}</span><button class="link" id="out" style="color:#fff">Выйти</button>`:'<a href="/login.html">Войти</a>'}</nav></div>`;
+  $('#top').innerHTML=`<div class="wrap"><a class="logo" href="/">Сказочная Лагуна</a><nav>${(user?.role==='admin'?[...NAV,['/admin.html','Дашборд'],['/controller.html','Контролёр']]:NAV).map(([h,t])=>`<a href="${h}"${h===p?' aria-current="page"':''}>${t}</a>`).join('')}${user?`<span>${esc(user.name)}</span><button class="link" id="out" style="color:#fff">Выйти</button>`:'<a href="/login.html">Войти</a>'}</nav></div>`;
   $('#out')?.addEventListener('click',async()=>{await api('/api/auth/logout',{method:'POST'});location.href='/'});
   $('#foot').textContent='© 2026 Парк «Сказочная Лагуна»';
   return user;

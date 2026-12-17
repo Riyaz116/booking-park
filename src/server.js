@@ -8,7 +8,7 @@ const app = express();
 app.use(express.json());
 app.use(
   session({
-    secret: process.env.SESSION_SECRET || 'dev-secret-change-me',
+    secret: process.env.SESSION_SECRET || require('crypto').randomBytes(32).toString('hex'),
     resave: false,
     saveUninitialized: false,
     cookie: { httpOnly: true, sameSite: 'lax', maxAge: 1000 * 60 * 60 * 8 },
@@ -99,75 +99,8 @@ app.get('/api/attractions/:id/slots', (req, res) => {
   res.json(rows);
 });
 
-// ---------- бронирование ----------
-// items: [{ ticket_type_id, quantity }]. Цену считает СЕРВЕР, клиенту не доверяем.
-const createBooking = db.transaction((userId, slotId, items) => {
-  const slot = db.prepare('SELECT * FROM slots WHERE id = ?').get(slotId);
-  if (!slot) throw Object.assign(new Error('Слот не найден'), { status: 404 });
-  if (new Date(slot.starts_at) < new Date())
-    throw Object.assign(new Error('Слот уже прошёл'), { status: 400 });
-
-  const getType = db.prepare('SELECT * FROM ticket_types WHERE id = ?');
-  let total = 0;
-  let guests = 0;
-  const lines = items.map((it) => {
-    const type = getType.get(it.ticket_type_id);
-    const qty = Number(it.quantity);
-    if (!type || !Number.isInteger(qty) || qty <= 0)
-      throw Object.assign(new Error('Некорректные билеты'), { status: 400 });
-    total += type.price * qty;
-    guests += qty;
-    return { type, qty };
-  });
-  if (guests === 0) throw Object.assign(new Error('Выберите хотя бы один билет'), { status: 400 });
-
-  // проверка мест внутри той же транзакции (better-sqlite3 сериализует записи)
-  const taken = db
-    .prepare(
-      `SELECT COALESCE(SUM(bi.quantity), 0) AS n FROM bookings b
-       JOIN booking_items bi ON bi.booking_id = b.id
-       WHERE b.slot_id = ? AND b.status != 'cancelled'`
-    )
-    .get(slotId).n;
-  if (taken + guests > slot.capacity)
-    throw Object.assign(
-      new Error(`Недостаточно мест: свободно ${slot.capacity - taken}`),
-      { status: 409 }
-    );
-
-  const bookingId = db
-    .prepare('INSERT INTO bookings (user_id, slot_id, total_price) VALUES (?, ?, ?)')
-    .run(userId, slotId, total).lastInsertRowid;
-  const addItem = db.prepare(
-    'INSERT INTO booking_items (booking_id, ticket_type_id, quantity, unit_price) VALUES (?, ?, ?, ?)'
-  );
-  lines.forEach((l) => addItem.run(bookingId, l.type.id, l.qty, l.type.price));
-  return { id: bookingId, total_price: total, guests };
-});
-
-app.post('/api/bookings', requireAuth, (req, res) => {
-  const { slot_id, items } = req.body || {};
-  if (!slot_id || !Array.isArray(items))
-    return res.status(400).json({ error: 'Нужны slot_id и items' });
-  try {
-    res.status(201).json(createBooking(req.session.user.id, slot_id, items));
-  } catch (e) {
-    res.status(e.status || 500).json({ error: e.message });
-  }
-});
-
-app.get('/api/bookings/my', requireAuth, (req, res) => {
-  const rows = db
-    .prepare(
-      `SELECT b.id, b.status, b.total_price, b.created_at, s.starts_at, a.title
-       FROM bookings b
-       JOIN slots s ON s.id = b.slot_id
-       JOIN attractions a ON a.id = s.attraction_id
-       WHERE b.user_id = ? ORDER BY s.starts_at DESC`
-    )
-    .all(req.session.user.id);
-  res.json(rows);
-});
+// бронирование, QR, цены, календарь, дашборд и проверка на входе
+require('./features')(app, db, requireAuth, requireAdmin);
 
 app.patch('/api/bookings/:id/cancel', requireAuth, (req, res) => {
   const b = db.prepare('SELECT * FROM bookings WHERE id = ?').get(req.params.id);
@@ -227,3 +160,4 @@ app.use('/api', (req, res) => res.status(404).json({ error: 'Маршрут не
 
 const PORT = process.env.PORT || 3000;
 app.listen(PORT, () => console.log(`http://localhost:${PORT}`));
+

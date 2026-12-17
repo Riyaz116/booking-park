@@ -10,8 +10,8 @@ db.exec(`
 const addUser = db.prepare(
   'INSERT INTO users (name, email, phone, password_hash, role) VALUES (?, ?, ?, ?, ?)'
 );
-addUser.run('Админ', 'admin@lagoon.ru', '+7 900 000-00-00', bcrypt.hashSync('admin123', 10), 'admin');
-addUser.run('Иван Петров', 'user@lagoon.ru', '+7 900 111-11-11', bcrypt.hashSync('user123', 10), 'user');
+addUser.run('Админ', 'admin@lagoon.ru', '+7 900 000-00-00', bcrypt.hashSync(process.env.ADMIN_PASSWORD || require('crypto').randomBytes(32).toString('hex'), 10), 'admin');
+addUser.run('Иван Петров', 'user@lagoon.ru', '+7 900 111-11-11', bcrypt.hashSync(process.env.DEMO_PASSWORD || require('crypto').randomBytes(32).toString('hex'), 10), 'user');
 
 const addType = db.prepare(
   'INSERT INTO ticket_types (name, min_age, max_age, price) VALUES (?, ?, ?, ?)'
@@ -49,4 +49,20 @@ db.transaction(() => {
   });
 })();
 
-console.log('Готово. Админ: admin@lagoon.ru / admin123, пользователь: user@lagoon.ru / user123');
+console.log('Demo data ready');
+
+// демо-данные: ровно 10 броней (по одной на 10 разных сеансов), выручка считается от них
+{
+  const d = require('./db');
+  const crypto = require('crypto');
+  const ins = d.prepare("INSERT INTO bookings (user_id, slot_id, status, total_price, created_at, code) VALUES (2,?,'confirmed',?,datetime('now',?),?)");
+  const item = d.prepare('INSERT INTO booking_items (booking_id, ticket_type_id, quantity, unit_price) VALUES (?,?,?,?)');
+  const t = d.prepare('SELECT id, price FROM ticket_types ORDER BY price DESC').get();
+  const slots = d.prepare('SELECT id, capacity FROM slots ORDER BY (id * 7) % 23 LIMIT 10').all();
+  slots.forEach((sl, i) => {
+    const qty = Math.max(1, Math.round(sl.capacity * (0.3 + 0.07 * i)));
+    const id = ins.run(sl.id, qty * t.price, `-${i} days`, crypto.randomBytes(5).toString('hex').toUpperCase()).lastInsertRowid;
+    item.run(id, t.id, qty, t.price);
+  });
+}
+

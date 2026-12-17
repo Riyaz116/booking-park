@@ -61,4 +61,8 @@ CREATE INDEX IF NOT EXISTS idx_bookings_user ON bookings(user_id);
 CREATE INDEX IF NOT EXISTS idx_bookings_slot ON bookings(slot_id);
 `);
 
+for (const c of ['code TEXT','used_at TEXT','expires_at TEXT','promo TEXT'])
+  try { db.exec('ALTER TABLE bookings ADD COLUMN ' + c); } catch {}
+db.exec('CREATE INDEX IF NOT EXISTS idx_items_booking ON booking_items(booking_id)');
+
 module.exports = db;

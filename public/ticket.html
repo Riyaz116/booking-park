@@ -1,0 +1,13 @@
+<!DOCTYPE html><html lang="ru"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="description" content="Онлайн-бронирование развлечений парка «Сказочная Лагуна»"><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%27http://www.w3.org/2000/svg%27 viewBox=%270 0 10 10%27%3E%3Ctext y=%27.9em%27 font-size=%278%27%3E🌊%3C/text%3E%3C/svg%3E"><link rel="preconnect" href="https://fonts.googleapis.com"><link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700&family=Unbounded:wght@600&display=swap&subset=cyrillic" rel="stylesheet"><link rel="stylesheet" href="/css/style.css"><title>Билет — Сказочная Лагуна</title></head><body><header class="top" id="top"></header><main class="section"><div class="wrap" id="app"></div></main><footer class="foot" id="foot"></footer><script src="/js/common.js"></script><script>
+let tm;
+async function show(u){const id=new URLSearchParams(location.search).get('id');let b;
+try{b=await api('/api/bookings/'+id)}catch{$('#app').innerHTML='<p class="empty">Бронь не найдена. <a href="/my-bookings.html">Мои брони</a></p>';return}
+clearInterval(tm);const used=!!b.used_at;let side='';
+if(b.status==='pending')side='<p>Оплатите, чтобы получить код билета. Место удерживается ещё</p><div class="code" id="t">--:--</div><button class="btn" id="pay">Оплатить '+rub(b.total_price)+' (демо)</button><p class="msg" id="msg"></p>';
+else if(b.status==='cancelled')side='<p class="msg">Бронь отменена. Места возвращены в продажу.</p><a class="btn alt" href="/attractions.html">Выбрать заново</a>';
+else side='<p class="hint" style="margin:0">Код билета</p><div class="code" style="font-size:2rem;'+(used?'opacity:.35':'')+'">'+esc(b.code)+'</div>'+(used?'<div class="stamp">Использован</div>':'')+'<p class="hint">Назовите код контролёру на входе</p>';
+$('#app').innerHTML='<div class="ticket"><div class="tk-main"><p style="margin:0;opacity:.8">Сказочная Лагуна · бронь №'+b.id+'</p><h1>'+esc(b.title)+'</h1><p style="font-size:1.2rem">'+when(b.starts_at)+'</p><p>'+b.items.map(i=>esc(i.name)+' × '+i.quantity).join('<br>')+'</p><p style="font:600 1.5rem Unbounded;margin:0">'+rub(b.total_price)+'</p></div><div class="tk-qr">'+side+'</div></div>';
+if(b.status==='pending'){const end=new Date(b.expires_at);const tick=()=>{const s=Math.max(0,Math.round((end-Date.now())/1000));$('#t').textContent=String(Math.floor(s/60)).padStart(2,'0')+':'+String(s%60).padStart(2,'0');if(!s){clearInterval(tm);show()}};tick();tm=setInterval(tick,1000);
+$('#pay').onclick=async()=>{try{await api('/api/bookings/'+b.id+'/pay',{method:'POST'});show()}catch(e){$('#msg').textContent=e.message;show()}}}}
+init().then(u=>{if(needAuth(u))show()});
+</script></body></html>
